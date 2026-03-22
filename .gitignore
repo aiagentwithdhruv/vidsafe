@@ -1,0 +1,70 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+.next/
+out/
+.turbo/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.frontend.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# ML Models (downloaded at build time)
+*.pt
+*.onnx
+*.pth
+!backend/app/ml/*.py
+
+# Test
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Supabase
+.supabase/
+
+# Temp files
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Logs
+*.log
+logs/
+
+# Secrets
+credentials.json
+token.json
+*.pem
+*.key

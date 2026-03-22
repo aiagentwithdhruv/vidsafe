@@ -1,0 +1,45 @@
+# VidSafe ML Worker — FFmpeg + CV + YOLO + MediaPipe + OCR
+# Build: docker build -t vidsafe-worker -f Dockerfile.worker ./backend
+# Run:   docker run --env-file .env vidsafe-worker
+
+FROM python:3.11-slim AS base
+
+LABEL maintainer="aiwithdhruv" \
+      service="vidsafe-worker" \
+      description="VidSafe ML worker — video processing, YOLO, MediaPipe, OCR, Whisper"
+
+WORKDIR /app
+
+# System deps: FFmpeg for frame extraction, OpenCV runtime libs
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python deps (heavier than backend — includes torch, ultralytics, mediapipe, paddleocr)
+COPY requirements-worker.txt .
+RUN pip install --no-cache-dir -r requirements-worker.txt
+
+# Pre-download YOLO model weights at build time (avoids runtime download + ensures reproducibility)
+RUN python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
+
+# Copy application code
+COPY . .
+
+# Non-root user for production security
+RUN adduser --disabled-password --gecos "" --uid 1001 appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
+# Workers have no inbound ports — outbound only (S3, Redis, AI APIs)
+# No EXPOSE needed
+
+HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
+    CMD python -c "import redis, os; r=redis.from_url(os.environ.get('REDIS_URL','redis://localhost:6379')); r.ping()" || exit 1
+
+CMD ["python", "-m", "app.workers.main"]

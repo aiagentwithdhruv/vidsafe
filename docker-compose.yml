@@ -1,0 +1,143 @@
+# VidSafe — Local Development Stack
+# Usage: docker compose up (all services)
+#        docker compose up backend worker redis minio (backend only)
+#        docker compose up frontend (frontend only, needs backend running)
+#
+# MinIO replaces S3 locally. Access console at http://localhost:9001
+# Redis serves as job queue + cache. Backend API at http://localhost:8000
+# Frontend dashboard at http://localhost:3000
+
+version: "3.9"
+
+services:
+  # --- FastAPI Backend (API server) ---
+  backend:
+    build: ./backend
+    container_name: vidsafe-backend
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      - APP_ENV=development
+      - REDIS_URL=redis://redis:6379
+      - AWS_S3_ENDPOINT_URL=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # --- ML Worker (video processing + inference) ---
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    env_file: .env
+    environment:
+      - APP_ENV=development
+      - REDIS_URL=redis://redis:6379
+      - AWS_S3_ENDPOINT_URL=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+        reservations:
+          cpus: "1.0"
+          memory: 2G
+    restart: unless-stopped
+
+  # --- Next.js Frontend (moderation dashboard) ---
+  frontend:
+    build: ./frontend
+    container_name: vidsafe-frontend
+    ports:
+      - "3000:3000"
+    env_file: .env.frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    command: npm run dev
+    restart: unless-stopped
+
+  # --- Redis (job queue + cache + rate limiting) ---
+  redis:
+    image: redis:7-alpine
+    container_name: vidsafe-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # --- MinIO (S3-compatible local storage for videos + frames) ---
+  minio:
+    image: minio/minio
+    container_name: vidsafe-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+  # --- MinIO bucket initialization (runs once) ---
+  minio-init:
+    image: minio/mc
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 3;
+      mc alias set local http://minio:9000 minioadmin minioadmin;
+      mc mb --ignore-existing local/vidsafe-videos-dev;
+      mc mb --ignore-existing local/vidsafe-frames-dev;
+      mc anonymous set download local/vidsafe-frames-dev;
+      echo 'Buckets created successfully';
+      "
+    restart: "no"
+
+volumes:
+  redis_data:
+    driver: local
+  minio_data:
+    driver: local

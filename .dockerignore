@@ -1,0 +1,49 @@
+# VidSafe — Docker build exclusions
+
+# Version control
+.git
+.gitignore
+
+# Environment files (secrets — inject via env_file or secrets manager)
+.env
+.env.*
+!.env.example
+
+# Documentation
+docs/
+*.md
+prompts/
+!README.md
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+.ruff_cache
+htmlcov
+.coverage
+*.egg-info
+
+# Node
+node_modules
+.next
+.turbo
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose*.yml
+Dockerfile*
+
+# Supabase local
+supabase/.temp

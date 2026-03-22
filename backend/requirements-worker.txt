@@ -1,0 +1,18 @@
+# Include base requirements
+-r requirements.txt
+
+# Video Processing
+ffmpeg-python==0.2.0
+
+# Computer Vision
+ultralytics==8.2.0
+opencv-python-headless==4.10.0
+mediapipe==0.10.14
+
+# OCR
+paddlepaddle==2.6.1
+paddleocr==2.8.0
+
+# Image Processing
+Pillow==10.4.0
+numpy==1.26.4
